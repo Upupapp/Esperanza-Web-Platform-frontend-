@@ -102,6 +102,69 @@
     <template x-if="data">
         <div class="flex flex-col gap-[22px] transition-opacity duration-200" :class="loading && 'opacity-60'">
 
+            {{-- Assistance at a glance (dashboard mock-ups, 2026-12-01): what
+                 Tulong received, served and released in the period, by program
+                 and by age, and where the applications stand. Narrowed by the
+                 filters above; documents the office issues are not counted. --}}
+            <section x-show="hasTulong" aria-labelledby="dept-glance" class="flex flex-col gap-4">
+                <div class="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+                    <h3 id="dept-glance" class="text-xl font-extrabold text-ink">Assistance at a glance</h3>
+                    <p class="text-[12.5px] font-semibold text-ink-muted" x-text="'Tulong · ' + data.period.label"></p>
+                </div>
+
+                <div class="grid gap-4 grid-cols-2 lg:grid-cols-4">
+                    <x-ui.stat-card layout="compact" class="h-full" :href="route('admin.assistance-requests')" label="Applications" valueBind="num(glance.applications)" icon="file-text" color="brand" sublabel="In the period" :delay="0" />
+                    <x-ui.stat-card layout="compact" class="h-full" label="People served" valueBind="num(glance.people)" icon="users" color="deep" sublabelBind="plural(glance.completed, 'case', 'cases')" :delay="40" />
+                    <x-ui.stat-card layout="compact" class="h-full" label="Cash released" valueBind="pesoTile(glance.cash)" icon="wallet" color="gold" sublabel="In the period" :delay="80" />
+                    <x-ui.stat-card layout="compact" class="h-full" :href="route('admin.assistance-requests') . '?status=Ready%20for%20Release'" label="Awaiting release" valueBind="num(glance.awaiting)" icon="package" color="orange" sublabel="Ready now" :delay="120" />
+                </div>
+
+                {{-- Program bars on the left; age and stage stacked on the right,
+                     so neither column is left with an empty band (UI check, 1 Dec). --}}
+                <div class="grid grid-cols-1 xl:grid-cols-5 gap-5">
+                    <x-ui.card class="xl:col-span-3">
+                        <div class="mb-4">
+                            <h3 class="text-lg font-extrabold text-ink">Assistance by program</h3>
+                            <p class="text-[12.5px] text-ink-muted">Completed assistance in the period</p>
+                        </div>
+                        <x-ui.clay-bars rows="programRows" empty="No assistance completed in this period." />
+                    </x-ui.card>
+
+                    <div class="xl:col-span-2 flex flex-col gap-5">
+                        <x-ui.card>
+                            <div class="mb-4">
+                                <h3 class="text-lg font-extrabold text-ink">People served by age</h3>
+                                <p class="text-[12.5px] text-ink-muted" x-text="hasDokyu ? 'Everyone served, assistance and documents' : 'Age on the day each was served'"></p>
+                            </div>
+                            <x-ui.clay-bars rows="ageRows" tone="gold" x-show="demo.people" />
+                            <p x-show="!demo.people" class="py-6 text-center text-sm text-ink-muted">No one served in this period.</p>
+                            <p class="mt-3 text-[11.5px] text-ink-faint" x-show="demo.unknownAge" x-text="plural(demo.unknownAge, 'person', 'persons') + ' with no birth date on record'"></p>
+                        </x-ui.card>
+
+                        <x-ui.card class="flex-1">
+                            <div class="flex items-center justify-between gap-3 mb-3">
+                                <h3 class="text-lg font-extrabold text-ink">Applications by stage</h3>
+                                <a href="{{ route('admin.assistance-requests') }}" class="shrink-0 whitespace-nowrap text-[13.5px] font-bold text-brand-600 hover:text-brand-700">View Details</a>
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <template x-for="s in tulongStages" :key="s.key">
+                                    <a :href="s.href" class="flex items-center gap-3 rounded-2xl border px-3.5 py-3 transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-100" :class="s.box">
+                                        <span class="w-9 h-9 rounded-full grid place-items-center shrink-0" :class="s.chip"><i :data-lucide="s.icon" class="w-[18px] h-[18px]"></i></span>
+                                        <span class="flex-1 min-w-0">
+                                            <span class="block text-[14px] font-bold text-ink leading-tight" x-text="s.label"></span>
+                                            <span class="block text-[12px] text-ink-muted leading-snug truncate" x-text="s.note"></span>
+                                        </span>
+                                        <span class="text-[24px] font-extrabold text-ink tabular-nums leading-none" x-text="num(s.value)"></span>
+                                    </a>
+                                </template>
+                            </div>
+                        </x-ui.card>
+                    </div>
+                </div>
+            </section>
+
+            <h3 x-show="hasTulong" class="-mb-2 text-xl font-extrabold text-ink">Casework</h3>
+
             {{-- A head (one who approves) and staff see different first tiles
                  (owner, 18 Nov): what waits for the head's approval, or what is
                  assigned to this officer. Payments to verify take the place of
@@ -110,12 +173,13 @@
                 <div x-show="isHead"><x-ui.stat-card layout="compact" class="h-full" :href="route('admin.document-requests')" x-bind:href="approvalUrl" label="Ready for your approval" valueBind="num(readyTotal)" icon="badge-check" color="orange" sublabelBind="readySub" :delay="0" /></div>
                 <div x-show="!isHead && k.assigned_to_me !== undefined"><x-ui.stat-card layout="compact" class="h-full" :href="route('admin.document-requests') . '?assigned=me'" x-bind:href="mineUrl" label="Assigned to you" valueBind="num(k.assigned_to_me)" icon="user-round-check" color="orange" sublabelBind="num(k.my_overdue) + ' overdue'" :delay="0" /></div>
                 <x-ui.stat-card layout="compact" class="h-full" label="Waiting on the office" valueBind="num(k.needs_action)" icon="inbox" color="light" sublabelBind="num(k.open) + ' open in all'" :delay="40" />
-                <x-ui.stat-card layout="compact" class="h-full" label="Overdue" valueBind="num(k.overdue)" icon="timer" color="red" sublabel="Past the processing days allowed" :delay="80" />
-                <div x-show="!showPayments"><x-ui.stat-card layout="compact" class="h-full" label="Received" valueBind="num(k.received)" icon="file-text" color="brand" sublabel="Received in the period" :delay="120" /></div>
+                <x-ui.stat-card layout="compact" class="h-full" label="Overdue" valueBind="num(k.overdue)" icon="timer" color="red" sublabel="Past the days allowed" :delay="80" />
+                {{-- Received, clients served and the amount released are in
+                     "Assistance at a glance" above for an office with Tulong. --}}
+                <div x-show="!showPayments && !hasTulong"><x-ui.stat-card layout="compact" class="h-full" label="Received" valueBind="num(k.received)" icon="file-text" color="brand" sublabel="Received in the period" :delay="120" /></div>
                 <div x-show="showPayments"><x-ui.stat-card layout="compact" class="h-full" :href="route('admin.payments')" label="Payments to verify" valueBind="num(payments && payments.awaiting_verification)" icon="wallet" color="purple" sublabelBind="payments ? pesoTile(payments.collected) + ' collected in the period' : ''" :delay="120" /></div>
-                <div x-show="hasTulong"><x-ui.stat-card layout="compact" class="h-full" label="Clients served" valueBind="num(k.served_tulong ?? k.served)" icon="package-check" color="deep" sublabelBind="plural(k.people_served_tulong ?? k.people_served, 'different person', 'different persons')" :delay="160" /></div>
+                <div x-show="hasTulong && hasDokyu"><x-ui.stat-card layout="compact" class="h-full" label="Documents released" valueBind="num(k.served_dokyu)" icon="package-check" color="deep" sublabel="In the period" :delay="160" /></div>
                 <div x-show="!hasTulong"><x-ui.stat-card layout="compact" class="h-full" label="Documents released" valueBind="num(k.served)" icon="package-check" color="deep" sublabel="In the period" :delay="160" /></div>
-                <div x-show="hasTulong"><x-ui.stat-card layout="compact" class="h-full" label="Amount released" valueBind="pesoTile(k.amount_released)" icon="wallet" color="gold" sublabel="To clients in the period" :delay="200" /></div>
                 <div x-show="!hasTulong"><x-ui.stat-card layout="compact" class="h-full" label="Processing time" valueBind="k.avg_working_days === null || k.avg_working_days === undefined ? '—' : (k.avg_working_days < 0.5 ? 'Same day' : k.avg_working_days + (k.avg_working_days == 1 ? ' day' : ' days'))" icon="calendar-clock" color="slate" sublabel="Average, filing to release" :delay="200" /></div>
             </div>
 
@@ -152,8 +216,9 @@
                         <span class="text-[12.5px] font-semibold text-ink-muted" x-text="num(demo.people) + (demo.people === 1 ? ' person' : ' persons')"></span>
                     </div>
                     <x-ui.clay-donut rows="demo.sex" total-label="Persons" empty="No one served in this period." :keep-colors="true" />
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                        <div>
+                    {{-- The age groups are under "People served by age" for an office with Tulong. --}}
+                    <div class="mt-5 grid gap-4" :class="!hasTulong && 'sm:grid-cols-2'">
+                        <div x-show="!hasTulong">
                             <p class="text-[11.5px] font-bold uppercase tracking-[.07em] text-ink-muted mb-2">Age group</p>
                             <template x-for="a in demo.ages" :key="a.label">
                                 <div class="mb-2">

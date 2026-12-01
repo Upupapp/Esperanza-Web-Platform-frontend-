@@ -770,6 +770,40 @@ function sakunaCentresMap() {
     };
 }
 
+/**
+ * The Sakuna dashboard's incident map (2026-12-01): open incidents someone
+ * pinned, coloured by their stage, each opening its incident. Built by the
+ * dashboard itself (dashboards.js mountMap), so the map chunk loads only when
+ * that map is shown. draw() replaces the markers and fits them.
+ */
+export function dashboardIncidentMap(el, { color, label, onFailed } = {}) {
+    const map = baseMap(el, { onFailed });
+    const layer = L.layerGroup().addTo(map);
+    let fitted = '';
+    return {
+        draw(points) {
+            layer.clearLayers();
+            const pts = (points || []).filter((p) => isPair(p.lat, p.lng));
+            pts.forEach((p) => {
+                const icon = L.divIcon({ className: '', html: '<span class="sakuna-dot" style="background:' + (color?.(p.status) || '#64748b') + '"></span>', iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -10] });
+                L.marker([p.lat, p.lng], { icon, keyboard: true, title: p.ref + ', ' + p.type })
+                    .bindPopup(() => popup([
+                        [p.ref, 'font-mono font-bold text-slate-900'],
+                        [p.type + ' · ' + (p.severity || ''), 'text-slate-700'],
+                        ['Brgy. ' + p.barangay + ' · ' + (label?.(p.status) || p.status), 'text-slate-500 text-xs'],
+                    ], { label: 'Open incident', run: () => { window.location.href = '/admin/sakuna/incidents?ref=' + encodeURIComponent(p.ref); } }))
+                    .addTo(layer);
+            });
+            // Fit once per set of incidents, not on every quiet reload.
+            const key = pts.map((p) => p.ref).join(',');
+            if (key === fitted) return;
+            fitted = key;
+            if (pts.length) map.fitBounds(L.latLngBounds(pts.map((p) => [p.lat, p.lng])), { padding: [28, 28], maxZoom: 15 });
+            else map.setView([HOME.lat, HOME.lng], HOME_ZOOM);
+        },
+    };
+}
+
 export function register(Alpine) {
     Alpine.data('sakunaLocationPicker', sakunaLocationPicker);
     Alpine.data('sakunaPinView', sakunaPinView);

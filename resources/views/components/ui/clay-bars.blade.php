@@ -2,7 +2,7 @@
      six times). rows: an Alpine expression for [{ label, value, pct, key?,
      text?, sub?, tag?, tone?, dot? }]: pct is the bar's width (0-100), text
      replaces the number on the right, sub is a line under the bar, tone the
-     bar's colour (brand, orange, gold, teal, rose, slate) and dot a coloured
+     bar's colour (brand, orange, gold, teal, rose, slate, indigo, violet) and dot a coloured
      dot before the label (orange, slate, brand, rose). columns: two columns
      from md up, for a card as wide as the page. --}}
 @props(['rows', 'empty' => 'Nothing to show yet.', 'valueSuffix' => '', 'tone' => 'brand', 'columns' => false])
@@ -20,7 +20,7 @@
             </div>
             <div class="h-3 rounded-full bg-track shadow-pressed-sm p-[2px]">
                 <div class="h-full rounded-full bg-gradient-to-r transition-all duration-[600ms] ease-standard"
-                     :class="{ brand: 'from-brand-400 to-brand-600', orange: 'from-orange-300 to-orange-500', gold: 'from-gold-400 to-gold-600', teal: 'from-teal-300 to-teal-500', rose: 'from-rose-300 to-rose-500', slate: 'from-slate-300 to-slate-400' }[row.tone || @js($tone)]"
+                     :class="{ brand: 'from-brand-400 to-brand-600', orange: 'from-orange-300 to-orange-500', gold: 'from-gold-400 to-gold-600', teal: 'from-teal-300 to-teal-500', rose: 'from-rose-300 to-rose-500', slate: 'from-slate-300 to-slate-400', indigo: 'from-indigo-300 to-indigo-500', violet: 'from-violet-300 to-violet-500' }[row.tone || @js($tone)]"
                      :style="'width:' + Math.max(row.value ? 3 : 0, row.pct || 0) + '%'"></div>
             </div>
             <p x-show="row.sub" class="mt-1 text-[12px] text-ink-muted tabular-nums" x-text="row.sub"></p>

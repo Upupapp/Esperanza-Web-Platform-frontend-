@@ -90,6 +90,31 @@ const info = (key) => REPORT_INFO[key] || { icon: 'file-text', desc: '' };
 
 const AGE_LABELS = { child: 'Children (0-17)', adult: 'Adults (18-59)', senior: 'Seniors (60+)' };
 const SECTOR_LABELS = { senior: 'Senior citizens (60+)', pwd: 'Persons with disability', solo_parent: 'Solo parents', '4ps': '4Ps beneficiaries', ip: 'Indigenous peoples' };
+
+// An incident's stage in the words and colours of the Sakuna pages
+// (sakuna-insights.js, sakuna-report.js): the pill, the bar and the map pin agree.
+const INCIDENT_PHASES = {
+    Submitted: { label: 'Reported', pill: 'bg-blue-50 text-blue-700', tone: 'brand', color: '#2563eb' },
+    'Under Verification': { label: 'Validated', pill: 'bg-teal-50 text-teal-700', tone: 'teal', color: '#0d9488' },
+    Assigned: { label: 'Assigned', pill: 'bg-violet-50 text-violet-700', tone: 'violet', color: '#7c3aed' },
+    Processing: { label: 'Dispatched', pill: 'bg-orange-50 text-orange-700', tone: 'orange', color: '#ea580c' },
+    Completed: { label: 'Resolved, to close', pill: 'bg-slate-100 text-slate-700', tone: 'slate', color: '#64748b' },
+};
+// The situation report's evacuee needs (backend SakunaReport::evacueeProfile), as the dashboard says them.
+const NEED_LABELS = { 'Older person': 'Older persons', PWD: 'Persons with disability', Pregnant: 'Pregnant women', 'Lactating mother': 'Lactating mothers', 'Solo parent': 'Solo parents', 'Child (under 18)': 'Children (under 18)' };
+
+/** A copy without Alpine's proxy, for Leaflet. */
+const plain = (rows) => (rows || []).map((r) => ({ ...r }));
+
+/** "10 min ago", "3 h ago", "Nov 28" for an ISO time. */
+function timeAgo(iso) {
+    if (!iso) return '';
+    const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + ' min ago';
+    if (mins < 24 * 60) return Math.round(mins / 60) + ' h ago';
+    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
+}
 const SEX_LABELS = { female: 'Female', male: 'Male' };
 // Where a record came from (flows review, 2026-11-20): records imported from
 // the office's own past files count everywhere, by their real date, unless
@@ -480,6 +505,42 @@ export function deptDashboard() {
             }))).slice(0, 10);
         },
         get demo() { return demographics(this.data?.demographics); },
+
+        // Assistance at a glance (dashboard mock-ups, 2026-12-01): Tulong's
+        // own figures, apart from any documents the office also issues.
+        get tulongServices() { return (this.data?.by_service || []).filter((r) => r.type === 'tulong'); },
+        tulongOpen(statuses) { return (this.data?.pipeline || []).filter((r) => r.type === 'tulong' && statuses.includes(r.status)).reduce((n, r) => n + r.count, 0); },
+        get glance() {
+            const s = this.tulongServices;
+            return {
+                applications: s.reduce((n, r) => n + (r.received || 0), 0),
+                people: this.k.people_served_tulong ?? this.k.people_served ?? 0,
+                completed: this.k.served_tulong ?? 0,
+                cash: s.reduce((n, r) => n + (Number(r.amount_released) || 0), 0),
+                awaiting: this.tulongOpen(['Ready for Release']),
+            };
+        },
+        get programRows() {
+            return bars(this.tulongServices.filter((r) => r.served > 0).sort((a, b) => b.served - a.served).map((r) => ({
+                key: r.service, label: r.service, value: r.served,
+                sub: Number(r.amount_released) ? peso(r.amount_released) + ' released' : '',
+            })));
+        },
+        /** The age bands as the mock-up says them; the people are the ones served. */
+        get ageRows() {
+            const short = { 'Children (0-17)': '0–17', 'Adults (18-59)': '18–59', 'Seniors (60+)': '60+' };
+            return this.demo.ages.map((a) => ({ ...a, key: a.label, label: short[a.label] || a.label, text: num(a.value) }));
+        },
+        get tulongStages() {
+            const review = ['Submitted', 'Initial Screening', 'Needs Requirements', 'Assessment', 'Returned for Reassessment', 'For Approval'];
+            const approved = ['Assistance Processing', 'Ready for Release'];
+            const list = (statuses) => '/admin/assistance-requests?status=' + encodeURIComponent(statuses.join(','));
+            return [
+                { key: 'review', label: 'Under review', value: this.tulongOpen(review), note: 'Open, not yet approved', icon: 'clock', box: 'bg-amber-50 border-amber-200/70', chip: 'bg-amber-100 text-amber-700', href: list(review) },
+                { key: 'approved', label: 'Approved', value: this.tulongOpen(approved), note: 'Approved, not yet released', icon: 'badge-check', box: 'bg-sky-50 border-sky-200/70', chip: 'bg-sky-100 text-sky-700', href: list(approved) },
+                { key: 'completed', label: 'Completed', value: this.glance.completed, note: 'Released in the period', icon: 'circle-check', box: 'bg-emerald-50 border-emerald-200/70', chip: 'bg-emerald-100 text-emerald-700', href: list(['Completed']) },
+            ];
+        },
         get trend() {
             const t = this.data?.trend;
             if (!t) return { labels: [], series: [] };
@@ -741,6 +802,73 @@ const AREAS = {
         get feed() { return this.lists.feed || []; },
         get alerts() { return this.lists.alerts || []; },
         feedText(f) { return f.to ? (f.from ? f.from + ' \u2192 ' + f.to : f.to) : String(f.verb || '').replace(/_/g, ' '); },
+
+        // Two halves (dashboard mock-ups, 2026-12-01): the response to
+        // incidents, and evacuation and relief. The switch shows only when the
+        // account reads both; otherwise the half it reads is the page.
+        section: 'response',
+        get hasResponse() { return this.has('incidents_open') || this.has('alerts_live'); },
+        get hasRelief() { return this.has('centers_open') || this.has('families_sheltered') || this.has('relief_released') || this.has('damage_reports'); },
+        get showSection() { return this.hasResponse && this.hasRelief; },
+        get activeSection() { return this.hasResponse && (this.section === 'response' || !this.hasRelief) ? 'response' : 'relief'; },
+        phase: (s) => INCIDENT_PHASES[s] || { label: s, pill: 'bg-slate-100 text-slate-600', tone: 'slate', color: '#64748b' },
+        get pipelineRows() {
+            return bars((this.charts.pipeline || []).map((r) => ({ key: r.status, label: this.phase(r.status).label, value: r.count, tone: this.phase(r.status).tone })));
+        },
+        get queue() { return this.lists.queue || []; },
+        get mapPoints() { return this.lists.map || []; },
+        /** Leaflet, only when the map is on screen: the other dashboards never load it. */
+        // The Leaflet map lives on its element, never in Alpine's reactive
+        // state: a proxied map breaks its own event handlers.
+        mountMap(el) {
+            import('./sakuna-map').then((m) => {
+                el._dashMap = m.dashboardIncidentMap(el, {
+                    color: (s) => this.phase(s).color,
+                    label: (s) => this.phase(s).label,
+                    onFailed: () => { this.mapFailed = true; },
+                });
+                el._dashMap.draw(plain(this.mapPoints));
+            }).catch(() => { this.mapFailed = true; });
+        },
+        mapFailed: false,
+        redrawMap(el) { const points = this.mapPoints; el._dashMap?.draw(plain(points)); },
+        get mapLegend() { return ['Submitted', 'Under Verification', 'Assigned', 'Processing'].map((s) => ({ key: s, ...this.phase(s) })); },
+        /** Persons inside against the room each centre has; amber from 80%, red over. */
+        get occupancyRows() {
+            return (this.charts.centers || []).map((r) => {
+                const pct = r.capacity ? Math.round((r.individuals * 100) / r.capacity) : 0;
+                return {
+                    key: r.name + r.barangay, label: r.name, value: r.individuals, pct: Math.min(100, pct),
+                    text: r.capacity ? num(r.individuals) + ' / ' + num(r.capacity) : plural(r.individuals, 'person', 'persons'),
+                    sub: ['Brgy. ' + r.barangay, plural(r.families, 'family', 'families'), r.over_capacity ? 'Over capacity' : (r.capacity && pct >= 80 ? 'Nearly full' : null)].filter(Boolean).join(' \u00b7 '),
+                    tone: r.over_capacity ? 'rose' : (pct >= 80 ? 'orange' : 'teal'),
+                };
+            });
+        },
+        get needs() { return this.charts.support_needs || null; },
+        get needsRows() {
+            const n = this.needs;
+            if (!n) return [];
+            const rows = Object.entries(n.by_sector || {}).map(([label, value]) => ({ label: NEED_LABELS[label] || label, value }));
+            rows.push({ label: 'Young children (0-5)', value: n.young_children || 0 });
+            return bars(rows.filter((r) => r.value > 0).sort((a, b) => b.value - a.value).map((r) => ({ ...r, tone: 'teal' })));
+        },
+        get reliefRows() {
+            return bars((this.charts.relief_by_barangay || []).filter((r) => r.records > 0).map((r) => ({
+                key: r.barangay, label: 'Brgy. ' + r.barangay, value: r.released, text: num(r.released) + ' released',
+                sub: [plural(r.families, 'family', 'families'), r.awaiting ? num(r.awaiting) + ' still to release' : null].filter(Boolean).join(' \u00b7 '),
+            }))).sort((a, b) => b.value - a.value).slice(0, 8);
+        },
+        get operationalReports() {
+            const can = (sub) => this.$store.session.canPerm(sub, 'view');
+            return [
+                { key: 'situation', title: 'Situation report', desc: 'Incidents, evacuation, relief and damage for the period', icon: 'file-chart-column', href: '/admin/sakuna/reports', show: can('sakuna_reports') },
+                { key: 'evacuees', title: 'Evacuee profile', desc: 'Families inside each centre and what they need', icon: 'users-round', href: '/admin/sakuna/evacuees', show: can('sakuna_evacuees') },
+                { key: 'relief', title: 'Relief distribution', desc: 'What was released, to whom, and what is still to release', icon: 'package-check', href: '/admin/sakuna/relief', show: can('sakuna_relief') },
+                { key: 'damage', title: 'Damage and needs', desc: 'Damage reports by sector, with estimated cost', icon: 'clipboard-list', href: '/admin/sakuna/damage-assessment', show: can('sakuna_damage') },
+            ].filter((r) => r.show);
+        },
+        ago: timeAgo,
     },
     records: {
         get ladderRows() { return (this.charts.ladder || []).map((r) => ({ label: r.label, value: r.count, color: LADDER_COLORS[r.label] || '#94a3b8' })).filter((r) => r.value > 0); },

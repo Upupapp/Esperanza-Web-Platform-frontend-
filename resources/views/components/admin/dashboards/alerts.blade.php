@@ -1,11 +1,11 @@
 {{-- Sakuna alerts in effect here (GET /admin/dashboard sakuna.alerts: not
      expired, aimed at everyone or this barangay). rows: an Alpine expression,
      the Overview's list by default. --}}
-@props(['rows' => '(dash?.sakuna?.alerts || [])'])
+@props(['rows' => '(dash?.sakuna?.alerts || [])', 'title' => 'Sakuna alerts'])
 <div {{ $attributes }}>
     <x-ui.card class="h-full">
         <div class="flex items-center justify-between gap-3 mb-4">
-            <h3 class="text-lg font-extrabold text-ink">Sakuna alerts</h3>
+            <h3 class="text-lg font-extrabold text-ink">{{ $title }}</h3>
             <span class="min-w-[26px] h-[26px] px-2 rounded-full clay-gold grid place-items-center text-[12.5px] font-extrabold" x-text="{{ $rows }}.length"></span>
         </div>
         <div class="space-y-3">

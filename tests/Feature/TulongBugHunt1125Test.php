@@ -56,7 +56,9 @@ class TulongBugHunt1125Test extends TestCase
         $dash = $this->source('resources/js/dashboards.js');
         $this->assertStringContainsString('INBOX_ICONS[item.group || item.key]', $dash);
         $this->assertStringContainsString('keys.includes(i.group || i.key)', $dash);
-        $this->assertStringContainsString('valueBind="num(k.served_tulong ?? k.served)"', $this->source('resources/views/components/admin/dashboards/department.blade.php'));
+        // Clients served moved into "Assistance at a glance" (2026-12-01): still assistance only.
+        $this->assertStringContainsString('people: this.k.people_served_tulong ?? this.k.people_served ?? 0,', $dash);
+        $this->assertStringContainsString('completed: this.k.served_tulong ?? 0,', $dash);
         $this->assertStringContainsString('const weight = (t) => Number(t.avg_days_count ?? t.released) || 0;', $this->source('resources/views/admin/reports.blade.php'));
     }
 
